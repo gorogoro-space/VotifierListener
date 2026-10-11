@@ -47,8 +47,8 @@ NuVotifier の投票を受け取り、投票したプレイヤーにプレゼン
 - 投票サイト名はそのまま保存せず、SHA-256 にして `offline-vote-list` に保存する
 
 ### データの保存
-- `plugins/VotifierListener/config.yml` の `offline-vote-list` に、オフライン中の投票を `ユーザー名,投票サイト名の SHA-256` の形で保存する
-- 現状は `saveConfig()` をメインスレッドで同期的に呼んでいる(投票時・ログイン時のみ。Maven から Gradle に移したときからそのまま。直すのは頼まれたとき)
+- `plugins/VotifierListener/config.yml` の `offline-vote-list` に、オフライン中の投票を `ユーザー名,投票サイト名の SHA-256,回数` の形で保存する。旧形式(回数なし)は起動時に回数 1 に変換し、`offline-vote-list-version: 2` を書き込んで再変換しない。**このマークは jar 内の config.yml に入れない**(既定値が読まれ、既存サーバーで変換が飛ばされるため)
+- 現状は `saveConfig()` をメインスレッドで同期的に呼んでいる(投票時・ログイン時と、起動時の旧形式の変換のみ。Maven から Gradle に移したときからそのまま。直すのは頼まれたとき)
 - プラグインフォルダ以外には何も書き込まない
 
 ### 他プラグインとの関係
@@ -63,8 +63,14 @@ NuVotifier の投票を受け取り、投票したプレイヤーにプレゼン
   - 統合版: config.yml の `bedrock-prefix`(既定 `.`。Floodgate の `username-prefix` に合わせる)で始まり、残りが英数字と `_` の 1 文字以上、全体で 16 文字以内。`bedrock-prefix` が空なら統合版の名前は受け付けない
   - オンラインの全員に `broadcast-message`(`%name%`、`%service%` を置換)を送る
   - 本人がオンライン(`getPlayerExact`)なら `vote-command-list` をコンソールから実行(`%name%` を置換)し、`vote-message` を送る
-  - オフラインなら `offline-vote-list` に追加する(同じ行があれば追加しない)。名前順に並べ替えたあと、`offline-vote-limit-rows` を超えたら 先頭(名前順で最初)から削って上限の件数だけを残す(以前は `subList(1, 上限)` で、上限 − 1 件しか残らなかった)
-- **ログイン時(`PlayerJoinEvent`)**: `offline-vote-list` から本人の名前の行を取り出し、行の数だけ `vote-command-list` を実行する。1 件以上あれば `offline-vote-message` を送って保存する
+  - インベントリが一杯でも 1 回分を実行する(あふれたアイテムは足元に落ちる)
+  - オフラインなら `offline-vote-list` に記録する。同じ人・同じ投票サイトの行があれば回数を +1(上限に関係なく数え続ける)、無ければ回数 1 の行を追加して名前順に並べ替える。`offline-vote-limit-rows` を超えたら 先頭(名前順で最初)から削って上限の件数だけを残す(以前は `subList(1, 上限)` で、上限 − 1 件しか残らなかった)
+- **ログイン時(`PlayerJoinEvent`)**: `offline-vote-list` から本人の名前の行(大文字と小文字は区別しない)を取り出し、回数の合計を渡す。途中で例外が起きても二重に渡さないよう、本人の行を消して保存してから渡す
+  - `vote-command-list` を 1 回分ずつ、最大 `vote-command-list-loop-limit` 回(既定 36、負なら制限なし)実行する。実行前にインベントリ(防具・オフハンドを除く 36 マス)に空きが無ければ、その 1 回分だけ実行して(足元に落ちる)打ち切る
+  - 残りの回数分は、`vote-command-list-remaining`(既定 `money give %name% %count_amount%`)を 1 回だけ実行する。`%count_amount%` は `amount-unit`(既定 10000)× 残りの回数で、`count-amount-limit`(既定 3650000、負なら制限なし)を上限とする。渡せなかったアイテムの分は残さない
+  - コマンドの実行回数は最大で `vote-command-list-loop-limit` × コマンド数 + `vote-command-list-remaining` のコマンド数に抑えられる(TPS 対策)
+  - 1 回以上渡したら `offline-vote-message` を送る
+  - 3 列でない行は、誰かがログインしたときに削除される(以前からの動作)
 - 例外は `logStackTrace` でスタックトレースを警告ログに出す
 
 ## 過去にハマった点(他プロジェクトでの経験)

@@ -2,8 +2,18 @@ vote-message: '&6投票ありがとうございます(*´ω｀*)'
 broadcast-message: '&6%name%さんが%service%にて投票しました。プレゼントが渡されます'
 vote-command-list:
   - 'give %name% diamond 3'
-  - 'gacha ticket %name%'
-  - 'money give %name% 1000'
+  - 'capsuletoy ticket %name%'
+  - 'money give %name% 10000'
+# オフライン中の投票分をログイン時に渡すとき、vote-command-list を実行する最大回数。-1 は制限なし
+# インベントリが一杯になったら、1 回分だけは vote-command-list を実行し(あふれた分は足元に落ちる)、そこで打ち切る
+vote-command-list-loop-limit: 36
+# vote-command-list で渡しきれなかった残りの回数分を、まとめて 1 回だけ実行するコマンド
+# %count_amount% は amount-unit × 残りの回数に置き換わる
+vote-command-list-remaining:
+  - 'money give %name% %count_amount%'
+amount-unit: 10000
+# %count_amount% の上限。-1 は制限なし
+count-amount-limit: 3650000
 offline-vote-message: '&6オフライン時に投票されたプレゼントを送付しました(*´ω｀*)'
 # 統合版(Floodgate)のユーザー名の先頭に付く文字。Floodgate の config.yml の username-prefix と合わせる。空にすると統合版の名前を受け付けない
 bedrock-prefix: '.'

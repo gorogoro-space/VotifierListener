@@ -22,8 +22,12 @@ Please place the .jar file in the Paper plugins folder.
 - 投票があると、オンラインの全員に `broadcast-message` を表示します
 - 投票した人がオンラインなら、`vote-command-list` のコマンドをコンソールから実行し、本人に `vote-message` を表示します
 - オフラインなら `offline-vote-list` に記録し、次にログインしたときにコマンドを実行して `offline-vote-message` を表示します
-  - 同じ人・同じ投票サイトの記録は 1 件にまとめます
+  - 記録は「ユーザー名,投票サイト名の SHA-256,回数」の形で、同じ人・同じ投票サイトの投票は 1 件にまとめて回数を数えます
+  - ログインしたときに、回数分 `vote-command-list` を実行します(最大 `vote-command-list-loop-limit` 回)
+  - インベントリが一杯になったら、1 回分だけは `vote-command-list` を実行し(あふれたアイテムは足元に落ちます)、そこで打ち切ります
+  - 渡しきれなかった残りの回数分は、`vote-command-list-remaining` を 1 回だけ実行してまとめて渡します(`%count_amount%` が `amount-unit` × 残りの回数に置き換わります。上限は `count-amount-limit`)
   - 記録は最大 `offline-vote-limit-rows` 件です
+  - 以前の形式(回数なし)の記録は、起動時に回数 1 として変換します
 - 統合版(Floodgate)のプレイヤーにも対応しています。ユーザー名の先頭に `bedrock-prefix`(既定 `.`)が付いた名前を受け付けます
 
 # Config
@@ -31,10 +35,15 @@ Please place the .jar file in the Paper plugins folder.
 - `vote-message` — 投票した本人に表示するメッセージ
 - `broadcast-message` — 全員に表示するメッセージ(`%name%` はユーザー名、`%service%` は投票サイト名に置き換わります)
 - `vote-command-list` — 投票した人に実行するコマンド(`%name%` はユーザー名に置き換わります)
+- `vote-command-list-loop-limit` — オフライン中の投票分を渡すとき、`vote-command-list` を実行する最大回数(既定 36。-1 は制限なし)
+- `vote-command-list-remaining` — 渡しきれなかった残りの回数分を、まとめて 1 回だけ実行するコマンド(`%count_amount%` は `amount-unit` × 残りの回数に置き換わります)
+- `amount-unit` — `%count_amount%` の 1 回あたりの金額(既定 10000)
+- `count-amount-limit` — `%count_amount%` の上限(既定 3650000。-1 は制限なし)
 - `offline-vote-message` — オフライン中の投票分を渡したときに表示するメッセージ
 - `bedrock-prefix` — 統合版のユーザー名の先頭に付く文字。Floodgate の `username-prefix` と合わせてください。空にすると統合版の名前を受け付けません
 - `offline-vote-limit-rows` — オフライン中の投票を記録する最大件数
 - `offline-vote-list` — オフライン中の投票の記録(プラグインが書き込みます)
+- `offline-vote-list-version` — 記録の形式の番号(プラグインが書き込みます。変更しないでください)
 
 # Disclaimer
 Do not assume any responsibility by use. Please use it at your own risk.

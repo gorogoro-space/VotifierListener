@@ -39,6 +39,7 @@ public class VotifierListener extends JavaPlugin implements Listener{
       if(!configFile.exists()){
         saveDefaultConfig();
       }
+      convertOfflineVoteList();
     } catch (Exception e) {
       logStackTrace(e);
     }
@@ -71,23 +72,33 @@ public class VotifierListener extends JavaPlugin implements Listener{
       }
       Player p = getServer().getPlayerExact(userName);
       if (p != null) {
-        sendGift(p, config);
+        sendGift(p, config.getStringList("vote-command-list"));
         p.sendMessage(colorize(config.getString("vote-message")));
       } else {
         int offlineVoteLimitRows = config.getInt("offline-vote-limit-rows");
         List<String> list = config.getStringList("offline-vote-list");
-        String line = String.format("%s,%s", userName, serviceSha256);
-        if(!list.contains(line)) {
-          list.add(line);
-          Collections.sort(list);
-          if(list.size() <= offlineVoteLimitRows) {
-            config.set("offline-vote-list", list);
-          } else {
-            config.set("offline-vote-list", list.subList(list.size() - offlineVoteLimitRows, list.size()));
+        // 同じ人・同じ投票サイトの行があれば回数を +1 し、無ければ回数 1 の行を追加する
+        String key = String.format("%s,%s,", userName, serviceSha256);
+        boolean found = false;
+        for (int i = 0; i < list.size(); i++) {
+          String line = list.get(i);
+          if(line.startsWith(key) && line.split(",").length == 3) {
+            list.set(i, key + (parseCount(line.split(",")[2]) + 1));
+            found = true;
+            break;
           }
-          config.set("offline-vote-limit-rows", offlineVoteLimitRows);
-          saveConfig();
         }
+        if(!found) {
+          list.add(key + 1);
+          Collections.sort(list);
+        }
+        if(list.size() <= offlineVoteLimitRows) {
+          config.set("offline-vote-list", list);
+        } else {
+          config.set("offline-vote-list", list.subList(list.size() - offlineVoteLimitRows, list.size()));
+        }
+        config.set("offline-vote-limit-rows", offlineVoteLimitRows);
+        saveConfig();
       }
     } catch (Exception e) {
       logStackTrace(e);
@@ -103,26 +114,61 @@ public class VotifierListener extends JavaPlugin implements Listener{
       String userName;
       String[] cols;
       List<String> list = config.getStringList("offline-vote-list");
-      List<String> newList = new ArrayList<String>(); 
+      List<String> newList = new ArrayList<String>();
+      long total = 0;
       for (String line : list) {
         cols = line.split(",");
-        if( cols.length != 2) {
+        if( cols.length != 3) {
           continue;
         }
         userName = cols[0];
 
-        if(!userName.equals(p.getName())) {
+        // Minecraft の名前は大文字と小文字を区別しないので、投票サイトで入力された表記の違いは無視する
+        if(!userName.equalsIgnoreCase(p.getName())) {
           newList.add(line);
           continue;
         }
 
-        sendGift(p, config);
+        total += parseCount(cols[2]);
       }
 
+      // 途中で例外が起きても二重に渡さないよう、先に記録を消して保存してから渡す
       if (list.size() != newList.size()) {
-        p.sendMessage(colorize(config.getString("offline-vote-message")));
         config.set("offline-vote-list", newList);
         saveConfig();
+      }
+
+      // vote-command-list は最大 vote-command-list-loop-limit 回(負なら制限なし)実行する。
+      // インベントリが一杯になったら、1 回分だけは通常どおり渡し(あふれた分は足元に落ちる)、そこで打ち切る
+      int loopLimit = config.getInt("vote-command-list-loop-limit");
+      List<String> commands = config.getStringList("vote-command-list");
+      long executed = 0;
+      while (executed < total && (loopLimit < 0 || executed < loopLimit)) {
+        boolean full = p.getInventory().firstEmpty() == -1;
+        sendGift(p, commands);
+        executed++;
+        if(full) {
+          break;
+        }
+      }
+
+      // 残りの回数分は %count_amount%(amount-unit × 残りの回数。count-amount-limit が上限、負なら制限なし)に置き換えて 1 回だけ実行する
+      long remaining = total - executed;
+      if (remaining > 0) {
+        long countAmount = multiplySaturated(config.getLong("amount-unit"), remaining);
+        long countAmountLimit = config.getLong("count-amount-limit");
+        if(countAmountLimit >= 0) {
+          countAmount = Math.min(countAmount, countAmountLimit);
+        }
+        List<String> remainingCommands = new ArrayList<String>();
+        for (String cmd : config.getStringList("vote-command-list-remaining")) {
+          remainingCommands.add(cmd.replace("%count_amount%", String.valueOf(countAmount)));
+        }
+        sendGift(p, remainingCommands);
+      }
+
+      if (total > 0) {
+        p.sendMessage(colorize(config.getString("offline-vote-message")));
       }
 
     } catch (Exception e) {
@@ -139,10 +185,52 @@ public class VotifierListener extends JavaPlugin implements Listener{
     }
   }
 
-  private void sendGift(Player p, FileConfiguration config) {
-    for (String cmd : config.getStringList("vote-command-list")) {
+  private void sendGift(Player p, List<String> commands) {
+    for (String cmd : commands) {
       cmd = cmd.replace("%name%", p.getName());
       getServer().dispatchCommand(Bukkit.getConsoleSender(), cmd);
+    }
+  }
+
+  // offline-vote-list の旧形式(ユーザー名,SHA-256)の行を、回数 1 の新形式(ユーザー名,SHA-256,回数)に変換する。
+  // 変換済みのマーク(offline-vote-list-version)は jar 内の config.yml に入れないこと(既定値が読まれて変換が飛ばされるため)
+  private void convertOfflineVoteList() {
+    FileConfiguration config = getConfig();
+    if(config.getInt("offline-vote-list-version") >= 2) {
+      return;
+    }
+    List<String> list = config.getStringList("offline-vote-list");
+    List<String> newList = new ArrayList<String>();
+    int converted = 0;
+    for (String line : list) {
+      if(line.split(",").length == 2) {
+        newList.add(line + ",1");
+        converted++;
+      } else {
+        newList.add(line);
+      }
+    }
+    config.set("offline-vote-list", newList);
+    config.set("offline-vote-list-version", 2);
+    saveConfig();
+    getLogger().info("Converted offline-vote-list to version 2. (" + converted + " rows)");
+  }
+
+  // 掛け算が long の範囲を超える場合は Long.MAX_VALUE にする
+  private static long multiplySaturated(long a, long b) {
+    try {
+      return Math.multiplyExact(a, b);
+    } catch (ArithmeticException e) {
+      return Long.MAX_VALUE;
+    }
+  }
+
+  // 回数の文字列を数値にする。数値でなければ 0
+  private static int parseCount(String str) {
+    try {
+      return Math.max(Integer.parseInt(str.trim()), 0);
+    } catch (NumberFormatException e) {
+      return 0;
     }
   }
 
