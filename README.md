@@ -20,8 +20,13 @@ Please place the .jar file in the Paper plugins folder.
 
 # Features
 - 投票があると、オンラインの全員に `broadcast-message` を表示します
-- 投票した人がオンラインなら、`vote-command-list` のコマンドをコンソールから実行し、本人に `vote-message` を表示します
+- 投票した人がオンラインなら、`vote-command-list` のコマンドをコンソールから実行し、渡し終わったら本人に `vote-message` を表示します
 - オフラインなら `offline-vote-list` に記録し、次にログインしたときにコマンドを実行して `offline-vote-message` を表示します
+- サーバーが重くならないよう、特典のコマンドはその場ではまとめて実行せず、`gift-command-interval-ticks` ごとに 1 つずつ実行します
+  - オフライン中の投票分は、ログインしてから `join-gift-delay-ticks` 後に渡し始めます
+  - 渡し終わるまでに `offline-vote-start-message-seconds` 秒以上かかりそうなときは、ログインした直後に `offline-vote-start-message` を表示します
+  - 投票が続けて届いても、`vote-message` は渡し終わったときに 1 回だけ表示します
+  - 渡している途中でログアウトしたり、サーバーを止めたりしたときは、まだ渡し始めていない回数を `offline-vote-list` に戻し、次のログインで渡します(途中まで実行した 1 回分は、渡したものとして数えます)
   - 記録は「ユーザー名,投票サイト名の SHA-256,回数」の形で、同じ人・同じ投票サイトの投票は 1 件にまとめて回数を数えます
   - ログインしたときに、回数分 `vote-command-list` を実行します(最大 `vote-command-list-loop-limit` 回)
   - インベントリが一杯になったら、1 回分だけは `vote-command-list` を実行し(あふれたアイテムは足元に落ちます)、そこで打ち切ります
@@ -40,6 +45,10 @@ Please place the .jar file in the Paper plugins folder.
 - `amount-unit` — `%count_amount%` の 1 回あたりの金額(既定 10000)
 - `count-amount-limit` — `%count_amount%` の上限(既定 3650000。-1 は制限なし)
 - `offline-vote-message` — オフライン中の投票分を渡したときに表示するメッセージ
+- `join-gift-delay-ticks` — ログインしてから、オフライン中の投票分を渡し始めるまでの時間(tick。既定 100 = 5 秒。0 以上)
+- `gift-command-interval-ticks` — 特典のコマンドを 1 つ実行するごとに空ける時間(tick。既定 10 = 0.5 秒。1 以上)
+- `offline-vote-start-message-seconds` — オフライン中の投票分を渡し終わるまでに、この秒数以上かかりそうなときに `offline-vote-start-message` を表示します(既定 10。0 なら毎回表示)
+- `offline-vote-start-message` — オフライン中の投票分を渡し始めるときに表示するメッセージ(空なら表示しません)
 - `bedrock-prefix` — 統合版のユーザー名の先頭に付く文字。Floodgate の `username-prefix` と合わせてください。空にすると統合版の名前を受け付けません
 - `offline-vote-limit-rows` — オフライン中の投票を記録する最大件数
 - `offline-vote-list` — オフライン中の投票の記録(プラグインが書き込みます)

@@ -15,6 +15,14 @@ amount-unit: 10000
 # %count_amount% の上限。-1 は制限なし
 count-amount-limit: 3650000
 offline-vote-message: '&6オフライン時に投票されたプレゼントを送付しました(*´ω｀*)'
+# ログインしてから、オフライン中の投票の特典を渡し始めるまでの時間(tick。20 tick = 1 秒)
+# ログイン直後は、ワールドの読み込みやほかのプラグインのログイン時の処理が重なるので、少し遅らせる
+join-gift-delay-ticks: 100
+# 特典のコマンドを 1 つ実行するごとに空ける時間(tick)。重いコマンドが同じ tick に重ならないようにする
+gift-command-interval-ticks: 10
+# オフライン中の投票の特典を渡し終わるまでに、この秒数以上かかりそうなときは、ログイン直後に offline-vote-start-message を送る
+offline-vote-start-message-seconds: 10
+offline-vote-start-message: '&6オフライン時に投票されたプレゼントの送付を開始します'
 # 統合版(Floodgate)のユーザー名の先頭に付く文字。Floodgate の config.yml の username-prefix と合わせる。空にすると統合版の名前を受け付けない
 bedrock-prefix: '.'
 offline-vote-limit-rows: 1500
